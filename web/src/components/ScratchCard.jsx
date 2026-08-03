@@ -69,7 +69,7 @@ function Confetti({ pieces = 30 }) {
   );
 }
 
-export default function ScratchCard({ card, machineName = 'Wendy', onClose }) {
+export default function ScratchCard({ card, machineName = 'Wendy', onClose, onReveal }) {
   const canvasRef = useRef(null);
   const scratchingRef = useRef(false);
   const lastPointRef = useRef(null);
@@ -88,7 +88,10 @@ export default function ScratchCard({ card, machineName = 'Wendy', onClose }) {
       const context = canvas.getContext('2d');
       context?.clearRect(0, 0, canvas.width, canvas.height);
     }
-  }, []);
+    // The only moment the outcome becomes public. The caller uses this to let a
+    // withheld payout show up in the customer's credit — not a second earlier.
+    onReveal?.();
+  }, [onReveal]);
 
   // Paint the foil. Runs once per card: a new card gets fresh foil.
   useEffect(() => {

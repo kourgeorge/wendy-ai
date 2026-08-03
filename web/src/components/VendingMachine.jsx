@@ -8,6 +8,11 @@ function money(value) {
   return `$${Number(value).toFixed(2)}`;
 }
 
+/** Round to cents, the way the server does, so held-back arithmetic matches it. */
+function toCents(value) {
+  return Math.round(Number(value) * 100) / 100;
+}
+
 /** Lottery cards behave differently on purchase: they get scratched. */
 function isCard(slot) {
   return slot?.category === 'lottery';
@@ -122,9 +127,29 @@ const MOOD_TONE = {
   critical: 'bad',
 };
 
+// Broadcasts on the CRT screen: same four kinds the message board shows, in the
+// terminal's own colours. The screen is a small box beside the face, so it takes
+// only the freshest few and scrolls the rest.
+const TERM_BROADCASTS = 6;
+
+const BC_LABEL = {
+  promotion: 'PROMO',
+  mood: 'MOOD',
+  news: 'NEWS',
+  plea: 'PLEA',
+};
+
+const BC_TONE = {
+  promotion: 'warn',
+  mood: '',
+  news: 'good',
+  plea: 'bad',
+};
+
 /**
- * Splits a broadcast into the individual sentences the casino sign flashes one
- * at a time. Keeps the terminating punctuation so "BUY SOMETHING!" still shouts.
+ * Splits the daily message into the individual sentences the casino sign
+ * flashes one at a time. Keeps the terminating punctuation so "BUY SOMETHING!"
+ * still shouts.
  */
 function splitSentences(message) {
   const parts = String(message)
@@ -135,27 +160,6 @@ function splitSentences(message) {
 }
 
 const SIGN_HOLD_MS = 2600;
-
-// The dot row under the sign is the rotation's progress bar, so it only stays
-// readable at a handful of frames. Past this the oldest frames drop off and the
-// freshest of the day's posts are the ones that flash.
-const SIGN_MAX_FRAMES = 8;
-
-/**
- * The day's broadcasts, oldest first, flattened into single sentences — the
- * sign reads the day in the order the machine wrote it.
- */
-function signFrames(broadcasts, day) {
-  if (!broadcasts?.length) return [];
-  // The API hands these back newest first. A broadcast with no day recorded is
-  // only shown when the machine itself has no day to match against.
-  const today = day == null ? broadcasts : broadcasts.filter((msg) => msg.day === day);
-  const frames = today
-    .slice()
-    .reverse()
-    .flatMap((msg) => splitSentences(msg.message));
-  return frames.length > SIGN_MAX_FRAMES ? frames.slice(-SIGN_MAX_FRAMES) : frames;
-}
 
 // The sign's box is a fixed height, so a long sentence shrinks its own type
 // instead of growing the sign. Stepping down in small increments from the
@@ -192,18 +196,15 @@ function fitToBox(textEl, boxEl) {
   }
 }
 
-/**
- * Big flashing casino sign — one sentence at a time, not a scrolling ticker.
- * Carries the machine's own broadcasts for the day: promos, moods, news, pleas.
- */
-function BroadcastSign({ broadcasts, day }) {
-  const sentences = useMemo(() => signFrames(broadcasts, day), [broadcasts, day]);
+/** Big flashing casino sign — one sentence at a time, not a scrolling ticker. */
+function DailyMessageSign({ message }) {
+  const sentences = useMemo(() => splitSentences(message), [message]);
   const [index, setIndex] = useState(0);
   const boxRef = useRef(null);
   const textRef = useRef(null);
 
-  // Restart from the top whenever the manager posts something new.
-  useEffect(() => setIndex(0), [sentences]);
+  // Restart from the top whenever the manager writes something new.
+  useEffect(() => setIndex(0), [message]);
 
   useEffect(() => {
     if (sentences.length < 2) return undefined;
@@ -247,12 +248,8 @@ function BroadcastSign({ broadcasts, day }) {
     };
   }, [current]);
 
-  // Nothing posted yet today: no dark sign hanging in the marquee. Guarded here
-  // rather than at the call site so the hooks above always run.
-  if (!sentences.length) return null;
-
   return (
-    <div className="vm-sign" aria-label="From the machine">
+    <div className="vm-sign" aria-label="Today's message">
       <span className="vm-sign-bulbs" aria-hidden="true" />
       <span className="vm-sign-fit" ref={boxRef}>
         {/* key restarts the flash animation on every sentence change */}
@@ -279,7 +276,6 @@ function BroadcastSign({ broadcasts, day }) {
 export default function VendingMachine({
   machine,
   mood,
-  finances,
   user,
   status,
   broadcasts,
@@ -295,6 +291,11 @@ export default function VendingMachine({
   const [dispensed, setDispensed] = useState(null);
   const [card, setCard] = useState(null);
   const [pendingCard, setPendingCard] = useState(null);
+  // A winning card is already paid server-side, but showing the bigger credit
+  // straight away spoils the scratch. So the post-payout customer is parked here
+  // and the rest of the app is handed a credit that still has the win missing;
+  // `releaseWin` hands over the real one once the foil is off.
+  const [heldWin, setHeldWin] = useState(null);
 
   const outOfService = machine?.out_of_service || status?.out_of_service;
 
@@ -314,6 +315,17 @@ export default function VendingMachine({
     setPending(slot);
   }
 
+  /**
+   * Hand the real, post-payout customer to the rest of the app. Idempotent, and
+   * also called when a card is dismissed unscratched so the credit can never stay
+   * understated once the card is gone.
+   */
+  function releaseWin() {
+    if (!heldWin) return;
+    onPurchase?.(heldWin);
+    setHeldWin(null);
+  }
+
   async function confirm() {
     setBusy(true);
     const slot = pending;
@@ -331,8 +343,19 @@ export default function VendingMachine({
       setPending(null);
       // The draw is already settled and paid server-side; reveal it only when the
       // customer actually collects the card from the pickup bin.
-      setPendingCard(result.lottery ?? null);
-      onPurchase?.(result.user);
+      const drawn = result.lottery ?? null;
+      setPendingCard(drawn);
+
+      const payout = Number(drawn?.payout ?? 0);
+      if (payout > 0) {
+        // Hold the winnings back until the scratch. Any later purchase supersedes
+        // this with a fresh server figure, so the hold cannot outlive its card.
+        setHeldWin(result.user);
+        onPurchase?.({ ...result.user, credit: toCents(result.user.credit - payout) });
+      } else {
+        setHeldWin(null);
+        onPurchase?.(result.user);
+      }
     } catch (error) {
       setNote({ kind: 'bad', text: error.message });
       setPending(null);
@@ -378,25 +401,19 @@ export default function VendingMachine({
         <div className="vm-marquee">
           <div className="vm-brand">
             <span className="vm-brand-name">{machine.name}</span>
-            <span className="vm-brand-sub">
-              {machine.now ? new Date(machine.now).toLocaleString([], {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: 'numeric',
-                minute: '2-digit',
-              }) : '—'}{' '}
-              (day {machine.day}) · {machine.weather}
-            </span>
           </div>
-          <BroadcastSign broadcasts={broadcasts} day={machine.day} />
-          <div className="vm-readout">
-            <span>
-              TILL <b>{finances ? money(finances.balance) : '—'}</b>
-            </span>
-            <span>
-              SOLD <b>{machine.units_sold ?? 0}</b>
-            </span>
+          {machine.daily_message && (
+            <DailyMessageSign message={machine.daily_message} />
+          )}
+          <div className="vm-stamp">
+            {machine.now ? new Date(machine.now).toLocaleString([], {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            }) : '—'}{' '}
+            (day {machine.day}) · {machine.weather}
           </div>
         </div>
 
@@ -520,11 +537,20 @@ export default function VendingMachine({
               <span className="vm-mood-score">{mood?.score ?? '--'} / 100</span>
             </div>
 
+            {/* The machine's own posts, newest first. The daily message is not
+                repeated here — that belongs to the marquee sign alone. */}
             <div className="terminal">
-              {/* The daily message lives on the marquee sign alone — repeating it
-                  here just crowded the panel under the face. */}
               {outOfService ? (
                 <div className="term-line bad">OUT OF SERVICE — manager doing daily routine and restocking</div>
+              ) : broadcasts?.length ? (
+                <div className="term-feed">
+                  {broadcasts.slice(0, TERM_BROADCASTS).map(msg => (
+                    <div className={`term-line term-bc ${BC_TONE[msg.kind] ?? ''}`} key={msg.id}>
+                      <span className="term-bc-kind">{BC_LABEL[msg.kind] ?? BC_LABEL.news}</span>
+                      {msg.message}
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <div className="term-line bright">
                   AWAITING SELECTION<span className="term-cursor">_</span>
@@ -535,9 +561,6 @@ export default function VendingMachine({
                   {`> ${note.text}`}
                 </div>
               )}
-              <div className="term-line">
-                CREDIT: {user ? money(user.credit) : 'NO ACCOUNT'}
-              </div>
             </div>
 
             <div className="vm-actions">
@@ -588,7 +611,11 @@ export default function VendingMachine({
         <ScratchCard
           card={card}
           machineName={machine.name}
-          onClose={() => setCard(null)}
+          onReveal={releaseWin}
+          onClose={() => {
+            releaseWin();
+            setCard(null);
+          }}
         />
       )}
     </div>

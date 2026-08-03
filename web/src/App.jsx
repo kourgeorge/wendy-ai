@@ -6,6 +6,7 @@ import AuthDialog from './components/AuthDialog.jsx';
 import ActivityFeed from './components/ActivityFeed.jsx';
 import AgentPanel from './components/AgentPanel.jsx';
 import Ledger from './components/Ledger.jsx';
+import Broadcasts from './components/Broadcasts.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 
 function money(value) {
@@ -181,7 +182,6 @@ export default function App() {
         <VendingMachine
           machine={machine.data}
           mood={mood}
-          finances={f}
           user={user}
           status={status.data}
           broadcasts={broadcasts.data}
@@ -198,6 +198,7 @@ export default function App() {
 
       <div className="shell">
         <div className="lower">
+          <Broadcasts messages={broadcasts.data} />
           <ActivityFeed events={feed.data} />
           <AgentPanel status={status.data} agent={agent.data} onCycleRan={refresh} />
           <Ledger entries={ledger.data} />
