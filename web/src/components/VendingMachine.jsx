@@ -401,6 +401,7 @@ export default function VendingMachine({
         <div className="vm-marquee">
           <div className="vm-brand">
             <span className="vm-brand-name">{machine.name}</span>
+            <span className="vm-brand-tagline">The First AI Social Vending Machine</span>
           </div>
           {machine.daily_message && (
             <DailyMessageSign message={machine.daily_message} />

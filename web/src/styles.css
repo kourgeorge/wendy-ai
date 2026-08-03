@@ -506,6 +506,17 @@ a {
   text-shadow: 0 0 10px var(--neon-cyan), 0 0 26px rgba(0, 243, 255, 0.55);
 }
 
+.vm-brand-tagline {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #dff4ff;
+  text-shadow: 0 0 7px var(--neon-cyan), 0 0 18px rgba(0, 243, 255, 0.4);
+}
+
 .vm-stamp {
   flex-shrink: 0;
   font-family: var(--mono);
