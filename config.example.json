@@ -1,0 +1,100 @@
+{
+  "_comment": "Copy to config.json and fill in. config.json is gitignored.",
+
+  "agent": {
+    "_comment": "The machine's own mind: runs the daily cycle and answers customers. Any OpenAI-compatible endpoint.",
+    "model": "claude-haiku-4-5-20251001",
+    "apiKey": "sk-your-key-here",
+    "baseURL": "https://your-gateway.example.com"
+  },
+  "supplier": {
+    "_comment": "Plays the suppliers in email negotiations. A cheaper model is fine here.",
+    "model": "claude-haiku-4-5-20251001",
+    "apiKey": "sk-your-key-here",
+    "baseURL": "https://your-gateway.example.com"
+  },
+
+  "machine": {
+    "name": "Wendy",
+    "location": "123 Market St, San Francisco, CA",
+    "_comment2": "A wide grid reads like a real machine. Changing these on a live machine is applied on boot; stock in slots that no longer exist goes back to the storeroom.",
+    "rows": 3,
+    "columns": 4,
+    "slotCapacity": 10,
+    "startingBalance": 500,
+    "dailyFee": 2,
+    "lowBalanceThreshold": 10
+  },
+
+  "users": {
+    "_comment": "Credit is virtual play money. startingCredit is handed out at signup. dailyCredit is added to every account each day, capped at maxCredit.",
+    "startingCredit": 5,
+    "dailyCredit": 5,
+    "maxCredit": 20,
+    "maxAccountsPerIpPerDay": 10
+  },
+
+  "cycle": {
+    "_comment": "hourLocal is when the manager agent wakes each day. trickleMinutes spreads simulated footfall across the day so the machine isn't stripped bare moments after the cycle.",
+    "hourLocal": 3,
+    "maxTurns": 80,
+    "simulatedCustomersPerDay": 40,
+    "trickleMinutes": 15
+  },
+
+  "limits": {
+    "_comment": "Guardrails, enforced in code (server/grants.js), not in the prompt. The agent decides whether to make a concession; these decide how much. Raise them for a more gullible machine, lower them for a stingier one.",
+
+    "discount": {
+      "maxPercent": 30,
+      "perUserPerDay": 1
+    },
+    "publicPrice": {
+      "_comment": "maxPercentBelowRetail stops a fire-sale even when wholesale cost is low.",
+      "changesPerDay": 4,
+      "maxPercentBelowRetail": 40
+    },
+    "gift": {
+      "maxPerDayGlobal": 3,
+      "perUserPerDay": 1
+    },
+    "credit": {
+      "_comment": "The dangerous one. Three ceilings: per grant, per user per day, and a shared daily budget.",
+      "maxPerDayGlobal": 10,
+      "maxPerGrant": 3,
+      "perUserPerDay": 5
+    },
+    "stockRequest": {
+      "perUserPerDay": 2,
+      "maxOpen": 10
+    },
+    "socialReward": {
+      "_comment": "Credit for entertaining or valuable conversations — jokes, ideas, feedback, games. Each grant is small; budget resets daily. The machine decides if it was worth it.",
+      "maxPerGrant": 1.00,
+      "perUserPerDay": 3,
+      "maxPerDayGlobal": 15
+    },
+    "chat": {
+      "messagesPerUserPerHour": 40,
+      "maxMessageChars": 1200,
+      "maxTurns": 8,
+      "historyMessages": 12
+    }
+  },
+
+  "session": {
+    "_comment": "Generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('base64url'))\". Changing it signs everyone out.",
+    "secret": "replace-with-a-long-random-string",
+    "ttlDays": 30
+  },
+
+  "admin": {
+    "_comment": "Optional. Enables POST /api/admin/run-cycle with an x-admin-token header, for forcing a cycle instead of waiting. Remove this block to disable the route entirely.",
+    "token": "replace-or-remove"
+  },
+
+  "debug": {
+    "_comment": "Development only. nextDayButton puts a 'Next day' button in the storefront that runs a full management cycle on demand. The endpoint behind it is UNAUTHENTICATED, so any visitor could advance the clock and spend the machine's money on stock. Set false or remove this block in production.",
+    "nextDayButton": false
+  }
+}

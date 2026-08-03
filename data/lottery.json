@@ -1,0 +1,52 @@
+{
+  "_comment": "The machine's own instant-win card. It has no supplier: it prints these itself, so print_cost is what one blank card costs it. A card's true cost is print_cost PLUS its average payout, and server/lottery.js derives that number from the table below — every price floor in the app then follows automatically. Retune the weights freely; the floor moves with them and tests/lottery.test.js checks they still agree.",
+
+  "print_cost": 0.1,
+  "suggested_price": 1.5,
+
+  "_comment2": "Weights are relative, not percentages — they do not have to sum to 100. payout is credit paid to the winner.",
+  "prizes": [
+    {
+      "tier": "none",
+      "payout": 0,
+      "weight": 50,
+      "label": "NO WIN",
+      "flavour": "Not this time."
+    },
+    {
+      "tier": "small",
+      "payout": 0.5,
+      "weight": 22,
+      "label": "$0.50",
+      "flavour": "Fifty cents. It's something."
+    },
+    {
+      "tier": "small",
+      "payout": 1.0,
+      "weight": 15,
+      "label": "$1.00",
+      "flavour": "A whole dollar back."
+    },
+    {
+      "tier": "medium",
+      "payout": 2.0,
+      "weight": 8,
+      "label": "$2.00",
+      "flavour": "That's a drink and change."
+    },
+    {
+      "tier": "medium",
+      "payout": 3.0,
+      "weight": 4,
+      "label": "$3.00",
+      "flavour": "Now we're talking."
+    },
+    {
+      "tier": "jackpot",
+      "payout": 10.0,
+      "weight": 1,
+      "label": "$10.00",
+      "flavour": "JACKPOT. Please don't spend it all at once."
+    }
+  ]
+}
